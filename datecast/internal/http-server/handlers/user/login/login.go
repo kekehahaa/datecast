@@ -99,7 +99,7 @@ func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, acces
 		}
 
 		if err := crypt.CompareHashString(string(user.HashedPassword), req.Password); err != nil {
-			if err == bcrypt.ErrMismatchedHashAndPassword {
+			if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 				log.Error("Not compared user password", sl.Err(err))
 
 				render.Status(r, http.StatusNotFound)

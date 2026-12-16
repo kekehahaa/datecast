@@ -93,3 +93,29 @@ swag init -g cmd/datecast/main.go --parseInternal -o cmd/datecast/docs
 Обработчик статистики администратора демонстрационный. Метод refreshtoken
 проверяет cookie, выпуск нового токена в нём не реализован. Браузер передаёт
 cookie с флагом Secure только через HTTPS или на localhost.
+
+## Сверка с заданием
+
+| Пункт | Где проверить |
+| --- | --- |
+| А1 | Удалённый репозиторий GitHub, ветка `main`. Сравните `git rev-parse HEAD` и `git ls-remote origin HEAD`. |
+| А2 | [Хранилище PostgreSQL](datecast/internal/storage/gormsql) и [Redis](datecast/internal/storage/redis). При регистрации создаются записи пользователя и токена, Redis ограничивает частоту запросов. |
+| А3 | [Dockerfile](datecast/Dockerfile) и [docker-compose.yml](datecast/docker-compose.yml) описывают сборку API и весь стек. |
+| А4 | [Спецификация](datecast/cmd/datecast/docs/swagger.yaml) и [тест покрытия маршрутов](datecast/cmd/datecast/routes_test.go) проверяют шесть методов API. |
+| А5 | [Шаблон](datecast/.env.example) не содержит паролей. Команда `git check-ignore -v datecast/.env .vagrant/.env` показывает правила исключения. |
+| Б1 | В [Jenkinsfile](Jenkinsfile) настроены стадии и опрос GitHub, в Console Output видны SHA и результат сборки. |
+| Б2 | Сравните вывод `hostname` на стадиях Build и Deploy. В [Vagrantfile](Vagrantfile) заданы две VM, а [скрипт](ci/pipeline.sh) переносит образ между ними. |
+| Б3 | В журнале Lint and tests видны результаты линтера и каждого Go-теста. Ошибка команды возвращается Jenkins через SSH. |
+| Б4 | В Jenkins Credentials находятся три записи Secret file. Показать достаточно их ID. |
+| Б5 | Проверьте столбец STATUS из `docker compose ps` на Deploy и результаты [smoke-проверок](ci/smoke.py). При недоступности PostgreSQL или Redis API отвечает HTTP 503. |
+| Б6 | На странице Targets статус datecast должен быть UP. В [Grafana](datecast/monitoring) проверьте шесть панелей, в том числе p95 времени ответа, коды HTTP, память и горутины. |
+
+Для проверки с Mac после деплоя выполните команды ниже. У контейнера app должен
+быть тег с SHA собранного коммита, у всех пяти контейнеров ожидается статус healthy.
+
+```bash
+vagrant status
+vagrant ssh datecast-build -c 'hostname && sudo docker image ls datecast'
+vagrant ssh master1-sop-a63a -c 'hostname && sudo docker compose --project-directory /home/datecast/datecast ps'
+python3 ci/smoke.py 192.168.56.10
+```
