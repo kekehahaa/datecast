@@ -22,7 +22,7 @@ func New(log *slog.Logger, storage CheckLimit, limit int, expire time.Duration) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			const op = "middleware.ttlrate.New"
 
-			log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+			log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 			clientIP, err := headers.GetIP(r)
 			if err != nil {
@@ -34,7 +34,7 @@ func New(log *slog.Logger, storage CheckLimit, limit int, expire time.Duration) 
 				return
 			}
 
-			allowed, err := storage.CheckRateLimit(r.Context(), clientIP, limit, expire*time.Second)
+			allowed, err := storage.CheckRateLimit(r.Context(), clientIP, limit, expire)
 			if err != nil {
 				log.Error("Rate limiter error", sl.Err(err))
 

@@ -15,7 +15,7 @@ func New(log *slog.Logger) func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			const op = "middleware.admin.New"
 
-			log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+			log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 			ctx := r.Context()
 
@@ -32,8 +32,8 @@ func New(log *slog.Logger) func(next http.Handler) http.Handler {
 			if userRole != "admin" {
 				log.Error("user not admin", slog.String("role", userRole))
 
-				render.Status(r, http.StatusInternalServerError)
-				render.JSON(w, r, response.Error("internal server error"))
+				render.Status(r, http.StatusForbidden)
+				render.JSON(w, r, response.Error("forbidden"))
 
 				return
 			}

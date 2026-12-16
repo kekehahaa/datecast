@@ -29,7 +29,7 @@ func (RefreshToken) TableName() string {
 func (s *Storage) SaveRefreshToken(userID int, token, ipAddress string, expTime time.Duration) (int, error) {
 	const op = "gormsql.refresh_token.SaveRefreshToken"
 
-	expiresAt := time.Now().Add(expTime * time.Minute)
+	expiresAt := time.Now().Add(expTime)
 
 	refreshToken := RefreshToken{
 		UserID:    uint(userID),

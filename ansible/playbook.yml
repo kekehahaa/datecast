@@ -8,7 +8,7 @@
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
-      
+
     - name: Install required packages
       ansible.builtin.apt:
         name:
@@ -16,18 +16,18 @@
           - ca-certificates
         state: present
 
-    - name: Creates directory APT GPG keys 
+    - name: Creates directory APT GPG keys
       ansible.builtin.file:
         path: /etc/apt/keyrings
         state: directory
         mode: "0755"
-      
+
     - name: Add Docker's official GPG key
       ansible.builtin.get_url:
         url: https://download.docker.com/linux/ubuntu/gpg
         dest: /etc/apt/keyrings/docker.asc
         mode: "0644"
-    
+
     - name: Add the repository to Apt sources
       ansible.builtin.apt_repository:
         repo: >-
@@ -37,25 +37,16 @@
         state: present
         filename: docker
         update_cache: true
-    
+
     - name: Install the Docker packages
       ansible.builtin.apt:
-        name: 
-          - docker-ce 
+        name:
+          - docker-ce
           - docker-ce-cli
-          - containerd.io 
-          - docker-buildx-plugin 
+          - containerd.io
+          - docker-buildx-plugin
           - docker-compose-plugin
         state: present
-
-    - name: Install Python
-      ansible.builtin.apt:
-        name: 
-          - python3-docker
-          - python3-jsondiff
-          - python3-yaml
-        state: present
-        update_cache: true
 
     - name: Start Docker
       ansible.builtin.systemd:
@@ -63,40 +54,39 @@
         state: started
         enabled: true
 
-- name: Build image on worker
-  hosts: master1-sop-a63a
-  become: true
+    - name: Create the CI account on the lab VM
+      ansible.builtin.user:
+        name: datecast
+        groups: docker
+        append: true
+        shell: /bin/bash
+        create_home: true
 
-  tasks:
-    - name: Create build directory
+    - name: Create SSH directory
       ansible.builtin.file:
-        path: /opt/datecast
+        path: /home/datecast/.ssh
         state: directory
-        mode: "0755"
+        owner: datecast
+        group: datecast
+        mode: "0700"
 
-    - name: Copy build requirements
+    - name: Install the Jenkins public key
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../datecast/{{ item }}"
-        dest: /opt/datecast/
-        mode: preserve
-      loop:
-        - Dockerfile
-        - go.mod
-        - go.sum
-        - cmd
-        - internal
-        - config
-        - docker-compose.yaml
-        - .env
-      register: datecast_sources
+        src: "{{ playbook_dir }}/../.vagrant/datecast_ci.pub"
+        dest: /home/datecast/.ssh/authorized_keys
+        owner: datecast
+        group: datecast
+        mode: "0600"
 
-    - name: Deploy compose start
-      ansible.builtin.command:
-        argv:
-          - docker
-          - compose
-          - up
-          - -d
-          - --build
-        chdir: /opt/datecast
-      changed_when: true
+    - name: Read the VM host key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: host_key
+
+    - name: Save the trusted host key for Jenkins
+      become: false
+      delegate_to: localhost
+      ansible.builtin.copy:
+        content: "{{ private_ip }} {{ host_key.content | b64decode | trim }}\n"
+        dest: "{{ playbook_dir }}/../.vagrant/{{ inventory_hostname }}.known_hosts"
+        mode: "0600"

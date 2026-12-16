@@ -7,7 +7,7 @@ import (
 
 	"kekehaha/urlshortener/internal/config"
 	"kekehaha/urlshortener/internal/http-server/handlers/admin"
-	healthcheck "kekehaha/urlshortener/internal/http-server/handlers/healtcheck"
+	"kekehaha/urlshortener/internal/http-server/handlers/healthcheck"
 	"kekehaha/urlshortener/internal/http-server/handlers/oauth/refreshtoken"
 	"kekehaha/urlshortener/internal/http-server/handlers/user/login"
 	"kekehaha/urlshortener/internal/http-server/handlers/user/signup"
@@ -18,7 +18,7 @@ import (
 	"kekehaha/urlshortener/internal/storage/gormsql"
 	"kekehaha/urlshortener/internal/storage/redis"
 
-	// _ "kekehaha/datecast/cmd/datecast/docs"
+	_ "kekehaha/urlshortener/cmd/datecast/docs"
 
 	"github.com/go-chi/chi"
 	"github.com/go-chi/chi/middleware"
@@ -33,50 +33,23 @@ func routes(log *slog.Logger,
 	router := chi.NewRouter()
 
 	router.Use(middleware.RequestID)
-	router.Use(logger.New(log))
-	router.Use(ttlrate.New(log, redisStorage, 100, time.Second*60))
+	scrape, instrument := metrics()
+	router.Use(instrument)
 	router.Use(middleware.Recoverer)
-	router.Get("/health", healthcheck.New(log))
-
+	router.Get("/health", healthcheck.New(mysqlStorage, redisStorage))
+	router.Get("/metrics", scrape.ServeHTTP)
 	router.Get("/swagger/*", httpSwagger.WrapHandler)
 
-	router.Route("/auth", func(r chi.Router) {
-		// Middleware
-		r.Use(auth.New(log, redisStorage, mysqlStorage, authCfg.JWTSecretKey)) // auth middleware
-
-		// GET
-		r.Get("/oauth/refreshtoken", refreshtoken.New(log, mysqlStorage, redisStorage))
-
-		// POST
-
-		// DELETE
-
-		// ADMIN
-		r.Route("/", func(ar chi.Router) {
-			// Middleware
-			ar.Use(adminware.New(log))
-
-			// GET
-			ar.Get("/admin/stats/{alias}", admin.New(log))
+	router.Group(func(api chi.Router) {
+		api.Use(logger.New(log))
+		api.Use(ttlrate.New(log, redisStorage, 100, time.Minute))
+		api.Route("/auth", func(r chi.Router) {
+			r.Use(auth.New(log, redisStorage, mysqlStorage, authCfg.JWTSecretKey))
+			r.Get("/oauth/refreshtoken", refreshtoken.New(log, mysqlStorage, redisStorage))
+			r.With(adminware.New(log)).Get("/admin/stats/{alias}", admin.New(log))
 		})
-	})
-
-	router.Route("/user", func(r chi.Router) {
-		// Middleware
-
-		// GET
-
-		// POST
-		r.Post("/signup", signup.New(log, mysqlStorage, mysqlStorage, authCfg.AccessTokenTTL, authCfg.RefreshTokenTTL, authCfg.JWTSecretKey))
-		r.Post("/login", login.New(log, mysqlStorage, mysqlStorage, authCfg.AccessTokenTTL, authCfg.RefreshTokenTTL, authCfg.JWTSecretKey))
-	})
-
-	router.Route("/alias", func(r chi.Router) {
-		// Middleware
-
-		// GET
-
-		// POST
+		api.Post("/user/signup", signup.New(log, mysqlStorage, mysqlStorage, authCfg.AccessTokenTTL, authCfg.RefreshTokenTTL, authCfg.JWTSecretKey))
+		api.Post("/user/login", login.New(log, mysqlStorage, mysqlStorage, authCfg.AccessTokenTTL, authCfg.RefreshTokenTTL, authCfg.JWTSecretKey))
 	})
 
 	return router

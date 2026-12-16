@@ -1,6 +1,8 @@
 package authjwt
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -46,9 +48,15 @@ func GenerateRefreshToken(userID int, jwtSecretKey []byte, expTime time.Duration
 
 	expiresAt := time.Now().Add(expTime)
 
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", fmt.Errorf("%s: %w", op, err)
+	}
+
 	claims := &RefreshPayload{
 		UserID: userID,
 		StandardClaims: jwt.StandardClaims{
+			Id:        hex.EncodeToString(id[:]),
 			ExpiresAt: expiresAt.Unix(),
 		},
 	}
@@ -82,7 +90,7 @@ func ValidateAccessToken(signedToken string, jwtSecretKey []byte) (*AccessPayloa
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	if !token.Valid {
+	if !token.Valid || claims.Role == "" {
 		return nil, fmt.Errorf("%s: %w", op, errors.New("invalid token"))
 	}
 

@@ -3,7 +3,7 @@ definitions:
   login.Request:
     properties:
       password:
-        example: secretpassword
+        format: password
         maxLength: 255
         minLength: 8
         type: string
@@ -31,7 +31,7 @@ definitions:
         example: user@google.com
         type: string
       password:
-        example: secretpassword
+        format: password
         maxLength: 255
         minLength: 8
         type: string
@@ -45,36 +45,110 @@ definitions:
     - password
     - username
     type: object
-  signup.Response:
-    properties:
-      error:
-        example: Some error
-        type: string
-      status:
-        example: OK, Error
-        type: string
-      username:
-        example: username123
-        type: string
-    type: object
-host: localhost:8080
 info:
-  contact:
-    email: support@example.com
-    name: lonelystar
-  description: API serice for shortest URL with o2auth and analytics
-  license:
-    name: Apache 2.0
-    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  contact: {}
+  description: Datecast API
   termsOfService: http://swagger.io/terms/
-  title: URL Shortener API
+  title: Datecast API
   version: "1.0"
 paths:
+  /auth/admin/stats/{alias}:
+    get:
+      parameters:
+      - description: Псевдоним
+        in: path
+        name: alias
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: admin stats
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Демонстрационный метод статистики для администратора
+      tags:
+      - admin
+  /auth/oauth/refreshtoken:
+    get:
+      responses:
+        "200":
+          description: Действующая cookie
+        "303":
+          description: Переход к форме входа
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Проверка cookie refresh_token без выдачи нового токена
+      tags:
+      - user
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'status: ok'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: 'status: unavailable'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Проверка доступности PostgreSQL и Redis
+      tags:
+      - system
+  /metrics:
+    get:
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+      summary: Метрики приложения и Go для Prometheus
+      tags:
+      - system
   /user/login:
     post:
       consumes:
       - application/json
-      description: User authentification and take access, refresh tokens.
+      description: Authenticate and return access and refresh tokens.
       parameters:
       - description: Login data
         in: body
@@ -107,6 +181,10 @@ paths:
           description: Unprocessable Entity
           schema:
             $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
         "500":
           description: Internal Server Error
           schema:
@@ -130,25 +208,34 @@ paths:
       - application/json
       responses:
         "201":
-          description: Created
+          description: access_token, token_type, expires_in
+          headers:
+            Set-Cookie:
+              description: refresh_token; HttpOnly; Secure; SameSite=Strict
+              type: string
           schema:
-            $ref: '#/definitions/signup.Response'
+            additionalProperties: true
+            type: object
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/signup.Response'
+            $ref: '#/definitions/response.Response'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/signup.Response'
+            $ref: '#/definitions/response.Response'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/signup.Response'
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/signup.Response'
+            $ref: '#/definitions/response.Response'
       summary: User registration
       tags:
       - user

@@ -28,11 +28,21 @@ type RefreshTokenRedis interface {
 	SaveAccessTokenBlackList(ctx context.Context, token string, expTime time.Duration) error
 }
 
+// New checks the stored refresh cookie.
+// @Summary Проверка cookie refresh_token без выдачи нового токена
+// @Tags user
+// @Security BearerAuth
+// @Success 200 "Действующая cookie"
+// @Failure 303 "Переход к форме входа"
+// @Failure 401 {object} response.Response
+// @Failure 429 {object} response.Response
+// @Failure 500 {object} response.Response
+// @Router /auth/oauth/refreshtoken [get]
 func New(log *slog.Logger, mysqlStorage RefreshTokenCruds, redisStorage RefreshTokenRedis) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		const op = "handlers.oauth.refreshtoken.New"
 
-		log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+		log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 		refreshToken, err := headers.GetCookieValue(r, "refresh_token")
 		if err != nil {
@@ -43,7 +53,7 @@ func New(log *slog.Logger, mysqlStorage RefreshTokenCruds, redisStorage RefreshT
 			return
 		}
 
-		log.Info("got refresh token from cookie", slog.String("refresh_token", refreshToken))
+		log.Info("got refresh token from cookie")
 
 		userID, ok := r.Context().Value(contextkeys.UserIDKey).(int)
 		if !ok {
@@ -63,7 +73,7 @@ func New(log *slog.Logger, mysqlStorage RefreshTokenCruds, redisStorage RefreshT
 		}
 
 		if time.Now().After(tokenDB.ExpiredAt) {
-			log.Error("refresh token is expired", slog.Int("user_id", userID), slog.String("refresh_token", refreshToken))
+			log.Error("refresh token is expired", slog.Int("user_id", userID))
 
 			http.Redirect(w, r, "https://localhost:4001/user/login", http.StatusSeeOther)
 
@@ -72,7 +82,7 @@ func New(log *slog.Logger, mysqlStorage RefreshTokenCruds, redisStorage RefreshT
 		}
 
 		if tokenDB.IsRevoked {
-			log.Error("refresh token is revoked", slog.Int("user_id", userID), slog.String("refresh_token", refreshToken))
+			log.Error("refresh token is revoked", slog.Int("user_id", userID))
 
 			err := mysqlStorage.RevokeRefreshTokens(userID)
 			if err != nil {

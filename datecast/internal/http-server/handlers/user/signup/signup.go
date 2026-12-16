@@ -22,12 +22,7 @@ var validate = validator.New()
 type Request struct {
 	Email    string `json:"email" validate:"required,email" example:"user@google.com"`
 	Username string `json:"username" validate:"required,min=8,max=255" example:"username123"`
-	Password string `json:"password" validate:"required,min=8,max=255" example:"secretpassword"`
-}
-
-type Response struct {
-	response.Response
-	Username string `json:"username,omitempty" example:"username123"`
+	Password string `json:"password" validate:"required,min=8,max=255" format:"password"`
 }
 
 type UserSaver interface {
@@ -46,17 +41,19 @@ type TokenSaver interface {
 // @Accept       json
 // @Produce      json
 // @Param        request body signup.Request true "Data for registration"
-// @Success      201 {object} signup.Response
-// @Failure      400 {object} signup.Response
-// @Failure      409 {object} signup.Response
-// @Failure      422 {object} signup.Response
-// @Failure      500 {object} signup.Response
+// @Success      201 {object} map[string]interface{} "access_token, token_type, expires_in"
+// @Header 201 {string} Set-Cookie "refresh_token; HttpOnly; Secure; SameSite=Strict"
+// @Failure      400 {object} response.Response
+// @Failure      409 {object} response.Response
+// @Failure      422 {object} response.Response
+// @Failure      500 {object} response.Response
+// @Failure 429 {object} response.Response
 // @Router       /user/signup [post]
 func New(log *slog.Logger, userSaver UserSaver, tokenSaver TokenSaver, accessTokenTTL, refreshTokenTTL time.Duration, jwtSecretKey []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		const op = "handlers.user.signup.New"
 
-		log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+		log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 		var req Request
 
@@ -69,8 +66,6 @@ func New(log *slog.Logger, userSaver UserSaver, tokenSaver TokenSaver, accessTok
 
 			return
 		}
-
-		log.Info("request decoded", slog.Any("request", req))
 
 		if err := validate.Struct(req); err != nil {
 			validateErr := err.(validator.ValidationErrors)
@@ -122,8 +117,8 @@ func New(log *slog.Logger, userSaver UserSaver, tokenSaver TokenSaver, accessTok
 		if err != nil {
 			log.Error("failed to generate accessToken", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}
@@ -132,8 +127,8 @@ func New(log *slog.Logger, userSaver UserSaver, tokenSaver TokenSaver, accessTok
 		if err != nil {
 			log.Error("failed to generate refreshToken", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}
@@ -141,23 +136,24 @@ func New(log *slog.Logger, userSaver UserSaver, tokenSaver TokenSaver, accessTok
 		_, err = tokenSaver.SaveRefreshToken(userID, refreshToken, r.RemoteAddr, refreshTokenTTL)
 		if err != nil {
 			if errors.Is(err, errrors.ErrRefreshTokenExists) {
-				log.Error("refresh token already exists", slog.String("refreshToken", refreshToken))
+				log.Error("refresh token already exists")
 
-				// TO DO redirect to login
-				http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+				render.Status(r, http.StatusInternalServerError)
+				render.JSON(w, r, response.Error("failed to issue token"))
 
 				return
 			}
 			log.Error("failed to save refresh token", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}
 
 		log.Info("user created", slog.String("user", req.Username), slog.String("email", req.Email))
 
+		render.Status(r, http.StatusCreated)
 		responseOK(w, r, accessToken, refreshToken)
 	}
 }

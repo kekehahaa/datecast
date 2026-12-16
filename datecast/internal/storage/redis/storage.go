@@ -15,19 +15,20 @@ type Storage struct {
 func New(dbAddr, dbPassword, dbUser string, dbName, dbMaxRetries, dbDialTimeout, dbTimeout, dbProtocol int) (*Storage, error) {
 	const op = "redis.storage.New"
 
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	client := redis.NewClient(&redis.Options{
-		Addr:         dbAddr,
-		Password:     dbPassword,
-		Username:     dbUser,
-		DB:           dbName,
-		MaxRetries:   dbMaxRetries,
-		DialTimeout:  time.Duration(dbDialTimeout) * time.Second,
-		ReadTimeout:  time.Duration(dbTimeout) * time.Second,
-		WriteTimeout: time.Duration(dbTimeout) * time.Second,
-		Protocol:     dbProtocol,
+		ContextTimeoutEnabled: true,
+		Addr:                  dbAddr,
+		Password:              dbPassword,
+		Username:              dbUser,
+		DB:                    dbName,
+		MaxRetries:            dbMaxRetries,
+		DialTimeout:           time.Duration(dbDialTimeout) * time.Second,
+		ReadTimeout:           time.Duration(dbTimeout) * time.Second,
+		WriteTimeout:          time.Duration(dbTimeout) * time.Second,
+		Protocol:              dbProtocol,
 	})
 
 	if err := client.Ping(ctx).Err(); err != nil {
@@ -53,4 +54,8 @@ func (s *Storage) Close() error {
 	}
 
 	return nil
+}
+
+func (s *Storage) Ping(ctx context.Context) error {
+	return s.client.Ping(ctx).Err()
 }

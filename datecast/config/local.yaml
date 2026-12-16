@@ -10,8 +10,6 @@ http_server:
   address: "0.0.0.0:8080"
   timeout: 4s
   idle_timeout: 60s
-  user: "dima"
-  password: "CHANGE_ME"
 
 auth:
   access_token_ttl: 15m

@@ -23,7 +23,7 @@ var validate = validator.New()
 
 type Request struct {
 	Username string `json:"username" validate:"required,min=8,max=255" example:"username123"`
-	Password string `json:"password" validate:"required,min=8,max=255" example:"secretpassword"`
+	Password string `json:"password" validate:"required,min=8,max=255" format:"password"`
 }
 
 //go:generate mockery
@@ -38,7 +38,7 @@ type TokenGetter interface {
 }
 
 // @Summary Login
-// @Description User authentification and take access, refresh tokens.
+// @Description Authenticate and return access and refresh tokens.
 // @Tags user
 // @Accept json
 // @Produce json
@@ -49,12 +49,13 @@ type TokenGetter interface {
 // @Failure 404 {object} response.Response
 // @Failure 422 {object} response.Response
 // @Failure 500 {object} response.Response
+// @Failure 429 {object} response.Response
 // @Router /user/login [post]
 func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, accessTokenTTL, refreshTokenTTL time.Duration, jwtSecretKey []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		const op = "handlers.user.login.New"
 
-		log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+		log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 		var req Request
 
@@ -67,8 +68,6 @@ func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, acces
 
 			return
 		}
-
-		log.Info("request decoded", slog.Any("request", req))
 
 		if err := validate.Struct(req); err != nil {
 			validateErr := err.(validator.ValidationErrors)
@@ -120,8 +119,8 @@ func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, acces
 		if err != nil {
 			log.Error("failed to generate accessToken", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}
@@ -130,8 +129,8 @@ func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, acces
 		if err != nil {
 			log.Error("failed to generate refreshToken", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}
@@ -139,17 +138,17 @@ func New(log *slog.Logger, userGetter UserGetter, tokenGetter TokenGetter, acces
 		_, err = tokenGetter.SaveRefreshToken(int(user.ID), refreshToken, r.RemoteAddr, refreshTokenTTL)
 		if err != nil {
 			if errors.Is(err, errrors.ErrRefreshTokenExists) {
-				log.Error("refresh token already exists", slog.String("refreshToken", refreshToken))
+				log.Error("refresh token already exists")
 
-				// TO DO redirect to login
-				http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+				render.Status(r, http.StatusInternalServerError)
+				render.JSON(w, r, response.Error("failed to issue token"))
 
 				return
 			}
 			log.Error("failed to save refresh token", sl.Err(err))
 
-			// TO DO redirect to login
-			http.Redirect(w, r, "https://google.com", http.StatusSeeOther)
+			render.Status(r, http.StatusInternalServerError)
+			render.JSON(w, r, response.Error("failed to issue token"))
 
 			return
 		}

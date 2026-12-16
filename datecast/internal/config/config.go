@@ -11,7 +11,7 @@ import (
 )
 
 type Config struct {
-	Env         string            `yaml:"env" env-default:"local"`
+	Env         string            `yaml:"env" env:"ENV" env-default:"local"`
 	RedisDB     RedisDBConfig     `yaml:"redis"`
 	GormDB      GormDBConfig      `yaml:"gorm"`
 	HTTP_Server HTTP_ServerConfig `yaml:"http_server"`
@@ -42,8 +42,6 @@ type HTTP_ServerConfig struct {
 	Address      string        `yaml:"address" env-required:"true"`
 	Timeout      time.Duration `yaml:"timeout" env-default:"4s"`
 	Idle_Timeout time.Duration `yaml:"idle_timeout" env-default:"60s"`
-	User         string        `yaml:"user" env-required:"true"`
-	Password     string        `yaml:"password" env-required:"true"`
 }
 
 type AuthConfig struct {
@@ -73,8 +71,9 @@ func MustLoad() *Config {
 		log.Fatalf("failed to read config: %s", err)
 	}
 
-	if cfg.Auth.JWTSecretKey == nil {
-		cfg.Auth.JWTSecretKey = []byte(os.Getenv("JWT_SECRET_KEY"))
+	cfg.Auth.JWTSecretKey = []byte(os.Getenv("JWT_SECRET_KEY"))
+	if len(cfg.Auth.JWTSecretKey) == 0 {
+		log.Fatal("JWT_SECRET_KEY is required")
 	}
 
 	return &cfg

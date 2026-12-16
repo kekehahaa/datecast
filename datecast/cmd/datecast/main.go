@@ -3,7 +3,6 @@
 // @description     Datecast API
 // @termsOfService  http://swagger.io/terms/
 
-// @host      localhost:8080
 // @BasePath  /
 
 // @securityDefinitions.apikey BearerAuth
@@ -19,7 +18,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -37,11 +35,6 @@ const (
 )
 
 func main() {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	var wg sync.WaitGroup
-
 	cfg := config.MustLoad()
 
 	log := setupLogger(cfg.Env)
@@ -85,22 +78,19 @@ func main() {
 
 	<-stop
 
-	cancel()
-
-	shutdownCtx, shutdownCancel := context.WithTimeout(ctx, 10*time.Second)
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("HTTP shutdown error: %v", sl.Err(err))
 	}
 
-	wg.Wait()
 	sqlDB, _ := mysqlStorage.GetSQLDB()
 	if sqlDB != nil {
 		sqlDB.Close()
 	}
 
-	log.Error("Server stopped")
+	log.Info("Server stopped")
 }
 
 func setupLogger(env string) *slog.Logger {
@@ -111,7 +101,7 @@ func setupLogger(env string) *slog.Logger {
 		log = setupPrettySlog()
 	case envDev:
 		log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	case envProd:
+	default:
 		log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	}
 

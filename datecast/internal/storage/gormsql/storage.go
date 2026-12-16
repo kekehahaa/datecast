@@ -1,6 +1,7 @@
 package gormsql
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net"
@@ -10,6 +11,7 @@ import (
 	msql "gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 )
 
@@ -34,6 +36,7 @@ func New(dbTitle, dbUser, dbPassword, dbAddr, dbPort, dbName string) (*Storage, 
 	}
 
 	db, err := gorm.Open(dialector, &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
 		NamingStrategy: schema.NamingStrategy{
 			TablePrefix:         "",
 			SingularTable:       true,
@@ -108,4 +111,12 @@ func (s *Storage) GetSQLDB() (*sql.DB, error) {
 	}
 
 	return SQLDB, nil
+}
+
+func (s *Storage) Ping(ctx context.Context) error {
+	db, err := s.GetSQLDB()
+	if err != nil {
+		return err
+	}
+	return db.PingContext(ctx)
 }

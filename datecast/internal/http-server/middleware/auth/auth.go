@@ -30,7 +30,7 @@ func New(log *slog.Logger, redisStorage TokenBlackList, mysqlStorage TokenRevoke
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			const op = "middleware.auth.New"
 
-			log = log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
+			log := log.With(slog.String("op", op), slog.String("request_id", middleware.GetReqID(r.Context())))
 
 			clientIP, _ := headers.GetIP(r)
 
@@ -45,7 +45,7 @@ func New(log *slog.Logger, redisStorage TokenBlackList, mysqlStorage TokenRevoke
 			}
 
 			if !strings.HasPrefix(authHeader, "Bearer ") {
-				log.Error("authorization header not Bearer", slog.String("authorization", authHeader))
+				log.Error("authorization header not Bearer")
 
 				render.Status(r, http.StatusUnauthorized)
 				render.JSON(w, r, response.Error("failed to get Bearer authorization token header"))
@@ -57,7 +57,7 @@ func New(log *slog.Logger, redisStorage TokenBlackList, mysqlStorage TokenRevoke
 
 			claims, err := authjwt.ValidateAccessToken(accessToken, jwtSecretKey)
 			if err != nil {
-				log.Error("token not validate", slog.String("token", accessToken))
+				log.Error("token not validate")
 
 				render.Status(r, http.StatusUnauthorized)
 				render.JSON(w, r, response.Error("failed to get validated token"))
@@ -67,7 +67,7 @@ func New(log *slog.Logger, redisStorage TokenBlackList, mysqlStorage TokenRevoke
 
 			isNotAccess, err := redisStorage.IsAccessTokenBlackListed(r.Context(), accessToken)
 			if err != nil {
-				log.Error("failed to check token in redis", slog.String("token", accessToken), slog.String("ip-address", clientIP), sl.Err(err))
+				log.Error("failed to check token in redis", slog.String("ip-address", clientIP), sl.Err(err))
 
 				http.Redirect(w, r, "https://localhost:4001/user/login", http.StatusSeeOther)
 
@@ -75,7 +75,7 @@ func New(log *slog.Logger, redisStorage TokenBlackList, mysqlStorage TokenRevoke
 			}
 
 			if isNotAccess {
-				log.Error("token is blacklisted", slog.String("token", accessToken), slog.String("ip-address", clientIP))
+				log.Error("token is blacklisted", slog.String("ip-address", clientIP))
 
 				err := mysqlStorage.RevokeRefreshTokens(claims.UserID)
 				if err != nil {

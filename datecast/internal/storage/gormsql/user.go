@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -35,6 +36,15 @@ func (s *Storage) SaveUser(email, username string, hashedPassword []byte) (int, 
 
 	err := s.DB.Create(&user).Error
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			switch pgErr.ConstraintName {
+			case "uni_user_username":
+				return 0, fmt.Errorf("%s: %w", op, errrors.ErrUsernameExists)
+			case "uni_user_email":
+				return 0, fmt.Errorf("%s: %w", op, errrors.ErrEmailExists)
+			}
+		}
 		var mysqlErr *mysql.MySQLError
 		if errors.As(err, &mysqlErr) {
 			if mysqlErr.Number == 1062 && strings.Contains(mysqlErr.Message, "user.uni_user_username") {
@@ -116,7 +126,7 @@ func (s *Storage) SaveUserWithToken(email, username string, hashedPassword []byt
 		return 0, 0, fmt.Errorf("%s: failed to create user: %w", op, err)
 	}
 
-	expiresAt := time.Now().Add(expTime * time.Minute)
+	expiresAt := time.Now().Add(expTime)
 
 	refreshToken := RefreshToken{
 		UserID:    user.ID,

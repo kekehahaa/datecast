@@ -1,1 +1,8 @@
-.env
+*
+!go.mod
+!go.sum
+!cmd/
+!config/
+!internal/
+**/.env*
+**/.DS_Store
