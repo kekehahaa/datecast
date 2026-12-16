@@ -1,0 +1,102 @@
+
+- name: Prepare servers
+  hosts: "all"
+  become: true
+
+  tasks:
+    - name: Update APT package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+        state: present
+
+    - name: Creates directory APT GPG keys 
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+      
+    - name: Add Docker's official GPG key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+    
+    - name: Add the repository to Apt sources
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/ubuntu
+          {{ ansible_facts['distribution_release'] }} stable
+        state: present
+        filename: docker
+        update_cache: true
+    
+    - name: Install the Docker packages
+      ansible.builtin.apt:
+        name: 
+          - docker-ce 
+          - docker-ce-cli
+          - containerd.io 
+          - docker-buildx-plugin 
+          - docker-compose-plugin
+        state: present
+
+    - name: Install Python
+      ansible.builtin.apt:
+        name: 
+          - python3-docker
+          - python3-jsondiff
+          - python3-yaml
+        state: present
+        update_cache: true
+
+    - name: Start Docker
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+- name: Build image on worker
+  hosts: master1-sop-a63a
+  become: true
+
+  tasks:
+    - name: Create build directory
+      ansible.builtin.file:
+        path: /opt/datecast
+        state: directory
+        mode: "0755"
+
+    - name: Copy build requirements
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../datecast/{{ item }}"
+        dest: /opt/datecast/
+        mode: preserve
+      loop:
+        - Dockerfile
+        - go.mod
+        - go.sum
+        - cmd
+        - internal
+        - config
+        - docker-compose.yaml
+        - .env
+      register: datecast_sources
+
+    - name: Deploy compose start
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - up
+          - -d
+          - --build
+        chdir: /opt/datecast
+      changed_when: true

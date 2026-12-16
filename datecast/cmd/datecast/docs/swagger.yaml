@@ -1,0 +1,161 @@
+basePath: /
+definitions:
+  login.Request:
+    properties:
+      password:
+        example: secretpassword
+        maxLength: 255
+        minLength: 8
+        type: string
+      username:
+        example: username123
+        maxLength: 255
+        minLength: 8
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  response.Response:
+    properties:
+      error:
+        example: Some error
+        type: string
+      status:
+        example: OK, Error
+        type: string
+    type: object
+  signup.Request:
+    properties:
+      email:
+        example: user@google.com
+        type: string
+      password:
+        example: secretpassword
+        maxLength: 255
+        minLength: 8
+        type: string
+      username:
+        example: username123
+        maxLength: 255
+        minLength: 8
+        type: string
+    required:
+    - email
+    - password
+    - username
+    type: object
+  signup.Response:
+    properties:
+      error:
+        example: Some error
+        type: string
+      status:
+        example: OK, Error
+        type: string
+      username:
+        example: username123
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@example.com
+    name: lonelystar
+  description: API serice for shortest URL with o2auth and analytics
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: URL Shortener API
+  version: "1.0"
+paths:
+  /user/login:
+    post:
+      consumes:
+      - application/json
+      description: User authentification and take access, refresh tokens.
+      parameters:
+      - description: Login data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/login.Request'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: access_token, token_type, expires_in
+          headers:
+            Set-Cookie:
+              description: refresh_token=<JWT_TOKEN>; Path=/; HttpOnly; Secure; SameSite=Strict;
+                Expires=<дата>
+              type: string
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: Login
+      tags:
+      - user
+  /user/signup:
+    post:
+      consumes:
+      - application/json
+      description: Create new user in system
+      parameters:
+      - description: Data for registration
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/signup.Request'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/signup.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/signup.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/signup.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/signup.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/signup.Response'
+      summary: User registration
+      tags:
+      - user
+securityDefinitions:
+  BearerAuth:
+    description: 'Введите токен в формате: Bearer {token}'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
