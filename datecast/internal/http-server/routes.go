@@ -39,12 +39,12 @@ func NewRouter(log *slog.Logger,
 	router.Use(middleware.RequestID)
 
 	reg := prometheus.NewRegistry()
-	scrape, instrument := metrics(reg)
+	scrape, instrument := metrics(reg, router)
 	provider := openmeteo.New(log, redisStorage, reg, &http.Client{Timeout: 3 * time.Second})
 	weather := weatherhandler.New(log, provider, time.Now)
 
 	router.Use(instrument)
-	router.Use(middleware.Recoverer)
+	router.Use(recoverPanics(reg, log))
 
 	router.Get("/health", healthcheck.New(postgresStorage, redisStorage))
 	router.Get("/metrics", scrape.ServeHTTP)

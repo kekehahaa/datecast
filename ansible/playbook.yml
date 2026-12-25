@@ -138,6 +138,7 @@
         project_src: "{{ datecast_dir }}"
         services:
           - database
+        files: [docker-compose.yaml]
         build: never
         wait: true
         wait_timeout: 180
@@ -147,7 +148,7 @@
         chdir: "{{ datecast_dir }}"
         expand_argument_vars: false
         cmd: >-
-          docker compose exec -T database sh -ec
+          docker compose -f docker-compose.yaml exec -T database sh -ec
           'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
         stdin: |
           SELECT to_regclass('public."user"') IS NULL OR
@@ -161,6 +162,7 @@
     - name: Start Datecast and monitoring with the prebuilt image
       community.docker.docker_compose_v2:
         project_src: "{{ datecast_dir }}"
+        files: [docker-compose.yaml]
         build: never
         wait: true
         wait_timeout: 180

@@ -79,7 +79,7 @@ func TestSwaggerAndMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := get("/metrics")
-	for _, metric := range []string{`datecast_http_requests_total{code="200",method="get"} 2`, "datecast_http_request_duration_seconds_count 2", "go_goroutines "} {
+	for _, metric := range []string{`datecast_http_requests_total{code="200",method="get",route="/swagger/*"} 2`, `datecast_http_request_duration_seconds_count{route="/swagger/*"} 2`, "go_goroutines "} {
 		if !strings.Contains(body, metric) {
 			t.Errorf("missing metric %q", metric)
 		}
