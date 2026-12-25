@@ -1,0 +1,182 @@
+
+services:
+  app:
+    image: datecast:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    deploy:
+      resources:
+        reservations:
+          memory: 128M
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+    ports:
+      - "${BIND_IP:-127.0.0.1}:8080:8080"
+
+    networks:
+      - datecast
+
+    environment:
+      ENV: ${ENV}
+      CONFIG_PATH: config/local.yaml
+      GORM_DB_NAME: postgres
+      GORM_ADDR: database
+      GORM_PORT: "5432"
+      GORM_DB: ${GORM_DB}
+      GORM_USER: ${GORM_USER}
+      GORM_PASSWORD: ${GORM_PASSWORD}
+      REDIS_ADDR: redis:6379
+      REDIS_USER: default
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: ${REDIS_DB:-0}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL}
+
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  database:
+    image: postgres:14
+
+    deploy:
+      resources:
+        reservations:
+          memory: 128M
+        limits:
+          memory: 256M
+          cpus: "1"
+
+    networks:
+      - datecast
+
+    environment:
+      POSTGRES_DB: ${GORM_DB:?}
+      POSTGRES_USER: ${GORM_USER:?}
+      POSTGRES_PASSWORD: ${GORM_PASSWORD:?}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - datecast
+
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDISCLI_AUTH" --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru']
+
+    volumes:
+      - redis_data:/data
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli ping | grep -qx PONG
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    networks:
+      - datecast
+
+    ports:
+      - "${BIND_IP:-127.0.0.1}:9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+    restart: unless-stopped
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:9090/-/ready
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: grafana
+    networks:
+      - datecast
+
+    ports:
+      - "${BIND_IP:-127.0.0.1}:3000:3000"
+
+    volumes:
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/datecast.json
+
+    restart: unless-stopped
+
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:3000/api/health
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+networks:
+  datecast:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:

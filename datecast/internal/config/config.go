@@ -1,3 +1,4 @@
+
 package config
 
 import (
@@ -51,7 +52,6 @@ type AuthConfig struct {
 }
 
 func MustLoad() *Config {
-	// Container environments can supply configuration without an .env file.
 	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
 		log.Fatalf("failed to load .env: %v", err)
 	}

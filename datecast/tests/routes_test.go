@@ -1,4 +1,5 @@
-package main
+
+package tests
 
 import (
 	"context"
@@ -10,9 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi"
 	"kekehaha/urlshortener/internal/config"
+	httpserver "kekehaha/urlshortener/internal/http-server"
 	"kekehaha/urlshortener/internal/http-server/handlers/healthcheck"
+
+	"github.com/go-chi/chi"
 )
 
 type probe struct{ err error }
@@ -42,7 +45,7 @@ func TestReadiness(t *testing.T) {
 }
 
 func TestSwaggerAndMetrics(t *testing.T) {
-	h := routes(slog.Default(), nil, nil, &config.AuthConfig{})
+	h := httpserver.NewRouter(slog.Default(), nil, nil, &config.AuthConfig{})
 	get := func(path string) string {
 		t.Helper()
 		w := httptest.NewRecorder()

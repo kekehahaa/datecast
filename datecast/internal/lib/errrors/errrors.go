@@ -1,3 +1,4 @@
+
 package errrors
 
 import "errors"

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+
 set -euo pipefail
+
+export PATH="/opt/homebrew/bin:$PATH"
 
 build_ip=192.168.56.11
 deploy_ip=192.168.56.10
@@ -17,8 +20,9 @@ remote() {
 
 case "${1:-}" in
     check)
-        # Send only versioned sources. The build host never receives the runtime secrets.
-        git archive HEAD:datecast Dockerfile .dockerignore go.mod go.sum cmd config internal |
+        python3 ci/check-first-line.py
+        ansible-playbook -i "$deploy_ip," ansible/playbook.yml --syntax-check
+        git archive HEAD:datecast Dockerfile .dockerignore go.mod go.sum cmd config internal tests |
             remote "$build_ip" "mkdir -p $build_dir && tar -xf - -C $build_dir"
         remote "$build_ip" "cd $build_dir && bash -se" <<'CHECK'
 set -eu
@@ -34,15 +38,12 @@ CHECK
         remote "$build_ip" "hostname && cd $build_dir && docker build -t datecast:$revision ."
         ;;
     deploy)
-        remote "$deploy_ip" "hostname && mkdir -p datecast"
+        remote "$deploy_ip" "hostname"
         remote "$build_ip" "docker save datecast:$revision" | remote "$deploy_ip" "docker load"
-        git archive HEAD:datecast docker-compose.yml monitoring |
-            remote "$deploy_ip" "tar -xf - -C datecast"
-        remote "$deploy_ip" "cd datecast && umask 077 && cat > .env.new &&
-            printf '\\nIMAGE_TAG=%s\\nBIND_IP=%s\\n' '$revision' '$deploy_ip' >> .env.new &&
-            docker compose --env-file .env.new config -q && mv .env.new .env &&
-            docker compose up --no-build -d --wait --wait-timeout 180 &&
-            docker compose ps" < "$DEPLOY_ENV"
+        ansible-playbook -i "$deploy_ip," -u datecast --private-key "$SSH_KEY" \
+            --ssh-common-args="-o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$KNOWN_HOSTS\"" \
+            -e "image_tag=$revision" --tags deploy ansible/playbook.yml
+        remote "$deploy_ip" "cd datecast && docker compose ps"
         ;;
     smoke)
         python3 ci/smoke.py "$deploy_ip"

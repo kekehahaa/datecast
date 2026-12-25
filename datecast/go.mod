@@ -1,3 +1,4 @@
+
 module kekehaha/urlshortener
 
 go 1.25

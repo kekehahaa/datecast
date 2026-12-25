@@ -3,6 +3,9 @@
   hosts: "all"
   become: true
 
+  tags: 
+    - provision
+
   tasks:
     - name: Update APT package cache
       ansible.builtin.apt:
@@ -54,7 +57,7 @@
         state: started
         enabled: true
 
-    - name: Create the CI account on the lab VM
+    - name: Create Jenkins user
       ansible.builtin.user:
         name: datecast
         groups: docker
@@ -70,7 +73,7 @@
         group: datecast
         mode: "0700"
 
-    - name: Install the Jenkins public key
+    - name: Install Jenkins public key
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../.vagrant/datecast_ci.pub"
         dest: /home/datecast/.ssh/authorized_keys
@@ -78,15 +81,86 @@
         group: datecast
         mode: "0600"
 
-    - name: Read the VM host key
+    - name: Read VM host key
       ansible.builtin.slurp:
         src: /etc/ssh/ssh_host_ed25519_key.pub
       register: host_key
 
-    - name: Save the trusted host key for Jenkins
+    - name: Save trusted host key for Jenkins
       become: false
       delegate_to: localhost
       ansible.builtin.copy:
         content: "{{ private_ip }} {{ host_key.content | b64decode | trim }}\n"
         dest: "{{ playbook_dir }}/../.vagrant/{{ inventory_hostname }}.known_hosts"
         mode: "0600"
+
+- name: Deploy Datecast
+  hosts: all
+  gather_facts: false
+  tags:
+    - never
+    - deploy
+
+  vars:
+    datecast_dir: /home/datecast/datecast
+
+  tasks:
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ datecast_dir }}"
+        state: directory
+        mode: "0750"
+
+    - name: Copy configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../datecast/{{ item }}"
+        dest: "{{ datecast_dir }}/"
+        mode: "0644"
+        directory_mode: "0755"
+      loop:
+        - docker-compose.yaml
+        - migrations
+        - monitoring
+
+    - name: Install validated Jenkins environment
+      ansible.builtin.copy:
+        content: |
+          {{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'DEPLOY_ENV')) }}
+          IMAGE_TAG={{ image_tag }}
+          BIND_IP={{ inventory_hostname }}
+        dest: "{{ datecast_dir }}/.env"
+        mode: "0600"
+        validate: "docker compose -f {{ datecast_dir }}/docker-compose.yaml --env-file %s config -q"
+      no_log: true
+
+    - name: Start PostgreSQL and wait initialization
+      community.docker.docker_compose_v2:
+        project_src: "{{ datecast_dir }}"
+        services:
+          - database
+        build: never
+        wait: true
+        wait_timeout: 180
+
+    - name: Initialize missing tables on pre-existing volumes
+      ansible.builtin.command:
+        chdir: "{{ datecast_dir }}"
+        expand_argument_vars: false
+        cmd: >-
+          docker compose exec -T database sh -ec
+          'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+        stdin: |
+          SELECT to_regclass('public."user"') IS NULL OR
+                 to_regclass('public."refreshToken"') IS NULL AS needs_init \gset
+          \if :needs_init
+          \i /docker-entrypoint-initdb.d/001_init.sql
+          \endif
+      register: schema
+      changed_when: "'CREATE TABLE' in schema.stdout"
+
+    - name: Start Datecast and monitoring with the prebuilt image
+      community.docker.docker_compose_v2:
+        project_src: "{{ datecast_dir }}"
+        build: never
+        wait: true
+        wait_timeout: 180

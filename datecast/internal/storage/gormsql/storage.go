@@ -1,3 +1,4 @@
+
 package gormsql
 
 import (
@@ -8,7 +9,6 @@ import (
 	"net/url"
 	"time"
 
-	msql "gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -31,8 +31,6 @@ func New(dbTitle, dbUser, dbPassword, dbAddr, dbPort, dbName string) (*Storage, 
 	switch dbTitle {
 	case "postgres":
 		dialector = postgres.Open(dsn)
-	case "mysql":
-		dialector = msql.Open(dsn)
 	}
 
 	db, err := gorm.Open(dialector, &gorm.Config{
@@ -44,11 +42,6 @@ func New(dbTitle, dbUser, dbPassword, dbAddr, dbPort, dbName string) (*Storage, 
 			IdentifierMaxLength: 64,
 		},
 	})
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	err = CreateDB(db)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -82,23 +75,9 @@ func buildDSN(dbTitle, dbUser, dbPassword, dbAddr, dbPort, dbName string) (strin
 		u.RawQuery = query.Encode()
 
 		return u.String(), nil
-	case "mysql":
-		return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-			dbUser, dbPassword, dbAddr, dbPort, dbName), nil
 	default:
 		return "", fmt.Errorf("unsupported database: %s", dbTitle)
 	}
-}
-
-func CreateDB(db *gorm.DB) error {
-	const op = "gormsql.storage.CreateDB"
-
-	err := db.AutoMigrate(User{}, RefreshToken{})
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-
-	return nil
 }
 
 func (s *Storage) GetSQLDB() (*sql.DB, error) {
@@ -118,5 +97,11 @@ func (s *Storage) Ping(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return db.PingContext(ctx)
+
+	// A reachable database without the application schema is not ready.
+	_, err = db.ExecContext(ctx, `SELECT u.id, u.created_at, u.updated_at, u.deleted_at,
+		u.email, u.username, u.hashed_password, u.role,
+		t.token_id, t.token, t.ip_address, t.created_at, t.expired_at, t.is_revoked
+		FROM "user" u JOIN "refreshToken" t ON t.user_id = u.id LIMIT 0`)
+	return err
 }

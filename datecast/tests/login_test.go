@@ -1,4 +1,5 @@
-package login
+
+package tests
 
 import (
 	"bytes"
@@ -11,8 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
+	"kekehaha/urlshortener/internal/http-server/handlers/user/login"
 	"kekehaha/urlshortener/internal/storage/gormsql"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 type loginUser struct{ hash []byte }
@@ -31,12 +34,12 @@ func TestRejectedLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	submitted := hex.EncodeToString(data[:])
-	body, err := json.Marshal(Request{Username: "testuser", Password: submitted})
+	body, err := json.Marshal(login.Request{Username: "testuser", Password: submitted})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
-	h := New(slog.New(slog.NewTextHandler(&logs, nil)), loginUser{hash}, nil, time.Minute, time.Hour, nil)
+	h := login.New(slog.New(slog.NewTextHandler(&logs, nil)), loginUser{hash}, nil, time.Minute, time.Hour, nil)
 	for _, tc := range []struct {
 		name string
 		body []byte

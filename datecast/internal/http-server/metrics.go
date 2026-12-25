@@ -1,4 +1,5 @@
-package main
+
+package httpserver
 
 import (
 	"net/http"
@@ -8,14 +9,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// metrics creates a registry per server so tests and restarts share no state.
+// metrics adds HTTP and runtime metrics to the server's registry.
 // @Summary Метрики приложения и Go для Prometheus
 // @Tags system
 // @Produce plain
 // @Success 200 {string} string
 // @Router /metrics [get]
-func metrics() (http.Handler, func(http.Handler) http.Handler) {
-	reg := prometheus.NewRegistry()
+func metrics(reg *prometheus.Registry) (http.Handler, func(http.Handler) http.Handler) {
 	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "datecast_http_requests_total", Help: "HTTP requests by status code and method.",
 	}, []string{"code", "method"})

@@ -1,3 +1,4 @@
+
 basePath: /
 definitions:
   login.Request:
@@ -44,6 +45,125 @@ definitions:
     - email
     - password
     - username
+    type: object
+  weather.Window:
+    properties:
+      end:
+        type: string
+      score:
+        type: integer
+      start:
+        type: string
+    type: object
+  weatherhandler.BestTimeResponse:
+    properties:
+      best_time:
+        $ref: '#/definitions/weather.Window'
+      city:
+        type: string
+      date:
+        type: string
+      message:
+        type: string
+      source:
+        example: https://open-meteo.com/
+        type: string
+      status:
+        example: OK
+        type: string
+      time:
+        type: string
+      timezone:
+        type: string
+    type: object
+  weatherhandler.ForecastResponse:
+    properties:
+      city:
+        type: string
+      date:
+        type: string
+      description:
+        type: string
+      feels_like:
+        type: number
+      humidity:
+        type: integer
+      precipitation_probability:
+        type: integer
+      source:
+        example: https://open-meteo.com/
+        type: string
+      status:
+        example: OK
+        type: string
+      temperature:
+        type: number
+      time:
+        type: string
+      timezone:
+        type: string
+      weather_code:
+        type: integer
+      wind_speed_ms:
+        type: number
+    type: object
+  weatherhandler.OutfitResponse:
+    properties:
+      accessories:
+        items:
+          type: string
+        type: array
+      city:
+        type: string
+      clothing:
+        items:
+          type: string
+        type: array
+      date:
+        type: string
+      feels_like:
+        type: number
+      source:
+        example: https://open-meteo.com/
+        type: string
+      status:
+        example: OK
+        type: string
+      time:
+        type: string
+      timezone:
+        type: string
+      umbrella_required:
+        type: boolean
+      warning:
+        type: string
+    type: object
+  weatherhandler.RecommendationResponse:
+    properties:
+      city:
+        type: string
+      date:
+        type: string
+      message:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      recommendation:
+        type: string
+      score:
+        type: integer
+      source:
+        example: https://open-meteo.com/
+        type: string
+      status:
+        example: OK
+        type: string
+      time:
+        type: string
+      timezone:
+        type: string
     type: object
 info:
   contact: {}
@@ -112,6 +232,264 @@ paths:
       summary: Проверка cookie refresh_token без выдачи нового токена
       tags:
       - user
+  /auth/weather/best-time:
+    get:
+      parameters:
+      - description: Город
+        example: Moscow
+        in: query
+        name: city
+        required: true
+        type: string
+      - description: Местная дата YYYY-MM-DD, сегодня и следующие 15 дней
+        in: query
+        name: date
+        required: true
+        type: string
+      - description: Продолжительность в часах
+        example: 2
+        in: query
+        maximum: 24
+        minimum: 1
+        name: duration
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/weatherhandler.BestTimeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/response.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Лучший интервал для прогулки
+      tags:
+      - weather
+  /auth/weather/forecast:
+    get:
+      parameters:
+      - description: Город
+        example: Moscow
+        in: query
+        name: city
+        required: true
+        type: string
+      - description: Местная дата YYYY-MM-DD, сегодня и следующие 15 дней
+        in: query
+        name: date
+        required: true
+        type: string
+      - description: Местное время HH:MM, прогноз на начало часа
+        example: "15:00"
+        in: query
+        name: time
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/weatherhandler.ForecastResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/response.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Почасовой прогноз
+      tags:
+      - weather
+  /auth/weather/outfit:
+    get:
+      parameters:
+      - description: Город
+        example: Moscow
+        in: query
+        name: city
+        required: true
+        type: string
+      - description: Местная дата YYYY-MM-DD, сегодня и следующие 15 дней
+        in: query
+        name: date
+        required: true
+        type: string
+      - description: Местное время HH:MM, прогноз на начало часа
+        example: "15:00"
+        in: query
+        name: time
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/weatherhandler.OutfitResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/response.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Одежда для прогулки
+      tags:
+      - weather
+  /auth/weather/recommendation:
+    get:
+      parameters:
+      - description: Город
+        example: Moscow
+        in: query
+        name: city
+        required: true
+        type: string
+      - description: Местная дата YYYY-MM-DD, сегодня и следующие 15 дней
+        in: query
+        name: date
+        required: true
+        type: string
+      - description: Местное время HH:MM, прогноз на начало часа
+        example: "15:00"
+        in: query
+        name: time
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/weatherhandler.RecommendationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/response.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/response.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Стоит ли идти на прогулку
+      tags:
+      - weather
   /health:
     get:
       produces:
